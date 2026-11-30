@@ -72,6 +72,7 @@ extension Maze
             ff = ffNext;
         }
         
+        solution[ entrance.y ][ entrance.x ] = 2
         return true
     }
 }
