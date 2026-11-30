@@ -57,6 +57,7 @@ extension Maze
     {
         // Maze generation has already populated the score grid with distance from entrance metrics
 
+        solution = []
         solution.reserveCapacity( gridH )
         for _ in 0..<gridH
         {
