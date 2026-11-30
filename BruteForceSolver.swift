@@ -25,7 +25,7 @@ extension Maze
                 return true;
             }
             
-            var cell = grid[ y ][ x ]
+            let cell = grid[ y ][ x ]
             if ( cell.left ){ if ( recursiveSolve( x-1, y ) ) { solution[ y ][ x ] = 2; return true; } }
             if ( cell.right ){ if ( recursiveSolve( x+1, y ) ) { solution[ y ][ x ] = 2; return true; } }
             if ( cell.top ){ if ( recursiveSolve( x, y-1 ) ) { solution[ y ][ x ] = 2; return true; } }
@@ -47,7 +47,7 @@ extension Maze
     // With a manual stack. A bit more tortuous, but should avoid running out of space
     final func BruteForceSolve2() -> Bool
     {
-        typealias stackEntry = (x:Int,x:Int)
+        typealias stackEntry = (x:Int,y:Int)
         var stack:[stackEntry] = []
         
         func solve( _ x: Int, _ y: Int ) -> Bool
@@ -85,7 +85,7 @@ extension Maze
                     return true;
                 }
                 
-                var cell = grid[ y ][ x ]
+                let cell = grid[ y ][ x ]
                 
                 if ( cell.left && ( x>0 ) && ( solution[y][x-1]==0 ) )
                 {

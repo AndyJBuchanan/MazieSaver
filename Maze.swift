@@ -78,9 +78,9 @@ enum NavigationDirection : UInt8
 
 class Maze
 {
-    var grid: [[Cell]] = []
-    var scores: [[Int]] = []
-    var solution: [[Int]] = []
+    var grid: [[Cell]] = []                     // Connectivity
+    var scores: [[Int]] = []                    // distance
+    var solution: [[Int]] = []                  // 0=empty, 1=visited, 2=solution
     
     var gridW = 0
     var gridH = 0
@@ -198,12 +198,11 @@ class Maze
     
     fileprivate func hasUnconnectedNeighbours( _ x: Int, _ y: Int ) -> Bool
     {
-        var score = 0
-        if ( x > 0 ){ score += scores[y][x-1] }
-        if ( x < (gridW-1) ){ score += scores[y][x+1] }
-        if ( y > 0 ){ score += scores[y-1][x] }
-        if ( y < (gridH-1) ){ score += scores[y+1][x] }
-        return score != 0
+        if ( x > 0 ){ if (scores[y][x-1]==0) {return true}}
+        if ( x < (gridW-1) ){ if (scores[y][x+1]==0) {return true}}
+        if ( y > 0 ){ if ( scores[y-1][x]==0) {return true}}
+        if ( y < (gridH-1) ){ if (scores[y+1][x]==0) {return true}}
+        return false
     }
     
     typealias ScoreStackEntry = (x:Int, y:Int, score:Int, exit:Bool)
@@ -223,7 +222,8 @@ class Maze
             scoreStack.insert((x:x, y:y, score:score, exit:false), at: 0)
             scoreStack.insert((x:x, y:y, score:100000, exit:true), at: 0)
             // todo: should be able to change to clearing the stack if/when we decide to process orphans separately
-            return;
+            // Note: carry on exploring from here. Any connected cell left unscored would later be
+            // treated as unvisited, which creates loops and breaks FillSolve.
         }
         
         let high = ( scoreStack.last?.score ?? 0 ) // unwrapped value or default
@@ -238,7 +238,7 @@ class Maze
             }
         }
         
-        var cell = grid[ y ][ x ];
+        let cell = grid[ y ][ x ];
         if ( cell.left ){ recursiveScore( x-1, y, score: score+1, scoreStack: &scoreStack ) }
         if ( cell.right ){ recursiveScore( x+1, y, score: score+1, scoreStack: &scoreStack ) }
         if ( cell.top ){ recursiveScore( x, y-1, score: score+1, scoreStack: &scoreStack ) }
@@ -283,7 +283,7 @@ class Maze
         
     }
     
-    fileprivate func scoreAndJoin() -> Bool
+    fileprivate func scoreAndJoin()
     {
         // Empty Scores
         scores = []
@@ -301,7 +301,7 @@ class Maze
         while( scorestack.count > 0 )
         {
             let top = scorestack.removeLast()
-            if ( top.exit == true ){ return true; }
+            if ( top.exit == true ){ break; }
             
             if let newDir = pickUnscored( top.x, top.y )
             {
@@ -311,8 +311,39 @@ class Maze
             }
         }
         
-        // Failed to connect to exit by normal means
-        return false;
+        // The stack only tracks the furthest cells, so some areas (possibly including the exit)
+        // may still be unreached
+        joinStragglers()
+    }
+    
+    // Connect any area not yet reached to an adjacent reached cell, scoring it as we go.
+    // Scores stay measured from the entrance and no loops are created.
+    fileprivate func joinStragglers()
+    {
+        let steps: [(dx:Int, dy:Int, dir:NavigationDirection)] = [ (-1,0,.left), (1,0,.right), (0,-1,.top), (0,1,.bottom) ]
+        var unused: [ScoreStackEntry] = []
+        var joined = true
+        
+        while joined
+        {
+            joined = false
+            for y in 0..<gridH
+            {
+                for x in 0..<gridW where scores[y][x] == 0
+                {
+                    for step in steps.shuffled()
+                    {
+                        let nx = x + step.dx, ny = y + step.dy
+                        if nx < 0 || nx >= gridW || ny < 0 || ny >= gridH || scores[ny][nx] == 0 { continue }
+                        
+                        _ = connectOne( x, y, dir: step.dir )
+                        recursiveScore( x, y, score: scores[ny][nx]+1, scoreStack: &unused )
+                        joined = true
+                        break
+                    }
+                }
+            }
+        }
     }
     
     final func generateMaze( w: Int, h: Int )
@@ -320,19 +351,7 @@ class Maze
         initialiseGrid(width: w, height: h )
         randomGrid()
         pickExits()
-        if ( !scoreAndJoin() )
-        {
-            // Failed to connect, try in reverse before giving up
-            // ( This should not happen... )
-            ( entrance, exit ) = ( exit, entrance )
-            if ( !scoreAndJoin() )
-            {
-                // Woah, this is really bad!
-                // Emergency! Make another maze!
-                return generateMaze(w: w, h: h)
-            }
-            ( entrance, exit ) = ( exit, entrance )
-        }
+        scoreAndJoin()
     }
     
     // For debug, dirty tty print of grid
